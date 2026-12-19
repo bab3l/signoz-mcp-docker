@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 
 # Pin upstream release: https://github.com/SigNoz/signoz-mcp-server/releases
-ARG SIGNOZ_MCP_REF=v0.1.0
+# Keep in sync with .upstream-version (the publish workflow updates both).
+ARG SIGNOZ_MCP_REF=v1.2.0
 
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 ARG SIGNOZ_MCP_REF
 ARG TARGETARCH
 
@@ -17,12 +18,12 @@ RUN wget -qO /tmp/upstream.tgz "https://github.com/SigNoz/signoz-mcp-server/arch
 WORKDIR /src
 RUN go mod download
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
-    -ldflags='-w -s -extldflags "-static"' \
+    -ldflags="-w -s -extldflags=-static -X github.com/SigNoz/signoz-mcp-server/pkg/version.Version=${SIGNOZ_MCP_REF}" \
     -a -installsuffix cgo \
     -o /out/signoz-mcp-server \
     ./cmd/server/
 
-FROM alpine:3.23
+FROM alpine:3.24
 
 RUN apk add --no-cache ca-certificates \
     && addgroup -g 1001 -S appgroup \
@@ -40,7 +41,9 @@ ENV TRANSPORT_MODE=http \
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1:8000/healthz > /dev/null || exit 1
+# /readyz (same as legacy /healthz) returns 503 until the embedded docs index
+# is built at startup; /livez is the shallow liveness probe.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8000/readyz > /dev/null || exit 1
 
 CMD ["./signoz-mcp-server"]

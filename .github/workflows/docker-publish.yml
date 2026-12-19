@@ -26,13 +26,16 @@ jobs:
       previous_ref: ${{ steps.detect.outputs.previous_ref }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Detect latest upstream release tag
         id: detect
         shell: bash
+        env:
+          # Authenticated: anonymous API calls from shared runners hit the rate limit (HTTP 403).
+          GH_TOKEN: ${{ github.token }}
         run: |
-          latest=$(curl -fsSL https://api.github.com/repos/SigNoz/signoz-mcp-server/releases/latest | jq -r '.tag_name')
+          latest=$(gh api repos/SigNoz/signoz-mcp-server/releases/latest --jq '.tag_name')
           previous=$(tr -d '[:space:]' < .upstream-version)
 
           if [ -z "$latest" ] || [ "$latest" = "null" ]; then
@@ -63,13 +66,13 @@ jobs:
     if: needs.detect-upstream.outputs.should_build == 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -80,7 +83,7 @@ jobs:
         run: echo "value=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -91,19 +94,24 @@ jobs:
             ghcr.io/${{ steps.owner.outputs.value }}/signoz-mcp-docker:latest
             ghcr.io/${{ steps.owner.outputs.value }}/signoz-mcp-docker:${{ needs.detect-upstream.outputs.upstream_ref }}
 
-      - name: Update .upstream-version
+      - name: Update upstream pin (.upstream-version, Dockerfile, compose defaults)
         env:
           UPSTREAM_REF: ${{ needs.detect-upstream.outputs.upstream_ref }}
-        run: echo "$UPSTREAM_REF" > .upstream-version
+        run: |
+          echo "$UPSTREAM_REF" > .upstream-version
+          sed -i "s/^ARG SIGNOZ_MCP_REF=.*/ARG SIGNOZ_MCP_REF=${UPSTREAM_REF}/" Dockerfile
+          sed -i "s/SIGNOZ_MCP_REF:-[^}]*}/SIGNOZ_MCP_REF:-${UPSTREAM_REF}}/" docker-compose.yml
 
       - name: Commit version update
+        env:
+          UPSTREAM_REF: ${{ needs.detect-upstream.outputs.upstream_ref }}
         run: |
-          if git diff --quiet .upstream-version; then
+          if git diff --quiet; then
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .upstream-version
-          git commit -m "chore: bump upstream to ${{ needs.detect-upstream.outputs.upstream_ref }}"
+          git add .upstream-version Dockerfile docker-compose.yml
+          git commit -m "chore: bump upstream to ${UPSTREAM_REF}"
           git push
