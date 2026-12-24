@@ -2,7 +2,7 @@
 
 # Pin upstream release: https://github.com/SigNoz/signoz-mcp-server/releases
 # Keep in sync with .upstream-version (the publish workflow updates both).
-ARG SIGNOZ_MCP_REF=v1.2.0
+ARG SIGNOZ_MCP_REF=v1.3.0
 
 FROM golang:1.27-alpine AS builder
 ARG SIGNOZ_MCP_REF

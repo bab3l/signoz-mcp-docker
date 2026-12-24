@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        SIGNOZ_MCP_REF: ${SIGNOZ_MCP_REF:-v1.2.0}
+        SIGNOZ_MCP_REF: ${SIGNOZ_MCP_REF:-v1.3.0}
     image: signoz-mcp-server:local
     ports:
       - "${MCP_SERVER_PORT:-8000}:8000"
